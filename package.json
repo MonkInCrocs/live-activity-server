@@ -1,0 +1,22 @@
+{
+  "name": "live-activity-server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --loader ts-node/esm --experimental-specifier-resolution=node src/index.ts",
+    "build": "tsc",
+    "start": "node dist/src/index.js",
+    "test": "node --loader ts-node/esm test-connectivity.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.95.3",
+    "@types/node": "^25.2.2",
+    "axios": "^1.13.5",
+    "dotenv": "^17.2.4",
+    "node-apn": "^3.0.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}
