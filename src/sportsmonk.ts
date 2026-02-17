@@ -1,6 +1,6 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
-import type { MatchUI, MatchFormat, MatchStatus, InningScoreUI, TeamUI } from './types.js';
+import type { MatchUI, MatchFormat, MatchStatus, InningScoreUI, TeamUI, TeamDB } from './types.js';
 import { getAllTeams } from './supabase.js';
 
 dotenv.config();
@@ -8,8 +8,8 @@ dotenv.config();
 const API_TOKEN = process.env.SPORTSMONK_API_TOKEN!;
 const BASE_URL = 'https://cricket.sportmonks.com/api/v2.0';
 
-export async function fetchLiveScores(): Promise<any[]> {
-    const maxRetries = 3;
+export async function fetchLiveScores(): Promise<any[] | null> {
+    const maxRetries = 5;
     let attempt = 0;
 
     while (attempt < maxRetries) {
@@ -25,21 +25,29 @@ export async function fetchLiveScores(): Promise<any[]> {
             return response.data.data || [];
         } catch (error: any) {
             attempt++;
+            const status = error.response?.status;
+            const errorData = error.response?.data;
+
             console.error(`[Sportsmonk] Attempt ${attempt} failed: ${error.code || error.message}`);
-            if (attempt >= maxRetries) {
-                console.error('[Sportsmonk] Max retries reached. Returning empty list.');
-                return [];
+            if (status === 429) {
+                console.error(`[Sportsmonk] Rate limited (429). Data: ${JSON.stringify(errorData)}`);
             }
-            // Wait 2 seconds before retrying
-            await new Promise(resolve => setTimeout(resolve, 2000));
+
+            if (attempt >= maxRetries) {
+                console.error('[Sportsmonk] Max retries reached. Returning null to skip cleanup.');
+                return null;
+            }
+
+            // Exponential backoff: 2s, 4s, 8s, 16s
+            const delay = Math.pow(2, attempt) * 1000;
+            console.log(`[Sportsmonk] Retrying in ${delay / 1000}s...`);
+            await new Promise(resolve => setTimeout(resolve, delay));
         }
     }
-    return [];
+    return null;
 }
 
-export async function transformSportmonkToMatchUI(matchData: any): Promise<MatchUI> {
-    const teams = await getAllTeams();
-
+export async function transformSportmonkToMatchUI(matchData: any, teams: TeamDB[]): Promise<MatchUI> {
     const getTeamUI = (teamId: number, name: string): TeamUI => {
         const dbTeam = teams.find(t => t.id === teamId);
         if (!dbTeam) {

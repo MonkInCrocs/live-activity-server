@@ -1,8 +1,8 @@
 import dotenv from 'dotenv';
 import { fetchLiveScores, transformSportmonkToMatchUI } from './sportsmonk.js';
-import { getLiveActivityTokens, updateActivityToken, clearActivityToken } from './supabase.js';
+import { getLiveActivityTokens, updateActivityToken, clearActivityToken, getAllTeams } from './supabase.js';
 import { sendStartActivity, sendUpdateActivity, sendEndActivity } from './apns.js';
-import type { MatchUI } from './types.js';
+import type { MatchUI, TeamDB } from './types.js';
 
 dotenv.config();
 
@@ -18,11 +18,18 @@ async function runOrchestrator() {
     try {
         // 1. Fetch live scores from Sportsmonk
         const liveMatchesData = await fetchLiveScores();
+        if (liveMatchesData === null) {
+            console.log('[Orchestrator] Skipping loop iteration due to API failure.');
+            return;
+        }
         console.log(`Found ${liveMatchesData.length} live matches.`);
+
+        // Pre-fetch all teams once to optimize
+        const allTeams = await getAllTeams();
 
         const transformedMatches: MatchUI[] = [];
         for (const matchData of liveMatchesData) {
-            transformedMatches.push(await transformSportmonkToMatchUI(matchData));
+            transformedMatches.push(await transformSportmonkToMatchUI(matchData, allTeams));
         }
 
         // Group matches by league
