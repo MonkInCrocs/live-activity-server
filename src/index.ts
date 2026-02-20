@@ -12,6 +12,11 @@ const POLL_INTERVAL = 60000; // 60 seconds (1 minute)
 // Key: matchId (string), Value: last known MatchUI
 const activeMatches = new Map<string, MatchUI>();
 
+// Rate limiting for "push-to-start" notifications to prevent duplicates
+// Key: userId:leagueId, Value: timestamp (ms)
+const sentStartPushes = new Map<string, number>();
+const START_PUSH_COOLDOWN = 10 * 60 * 1000; // 10 minutes
+
 async function runOrchestrator() {
     console.log('--- Starting Live Activity Orchestration Loop ---');
 
@@ -104,8 +109,18 @@ async function runOrchestrator() {
                     }
                 } else if (push_to_start_token) {
                     try {
-                        await sendStartActivity(push_to_start_token, primaryMatch);
-                        console.log(`[FLOW: Start] User: ${user_id} - Wake-up push sent for league ${leagueId}.`);
+                        const pushKey = `${user_id}:${leagueId}`;
+                        const now = Date.now();
+                        const lastSent = sentStartPushes.get(pushKey) || 0;
+
+                        if (now - lastSent > START_PUSH_COOLDOWN) {
+                            console.log(`[FLOW: Start] User: ${user_id} - Sending wake-up push for league ${leagueId}.`);
+                            await sendStartActivity(push_to_start_token, primaryMatch);
+                            sentStartPushes.set(pushKey, now);
+                        } else {
+                            const remaining = Math.round((START_PUSH_COOLDOWN - (now - lastSent)) / 1000 / 60);
+                            console.log(`[FLOW: Skip] User: ${user_id} - Start push throttled for league ${leagueId}. (Wait ${remaining}m)`);
+                        }
                     } catch (err) {
                         console.error(`Failed to trigger start for user ${user_id}:`, err);
                     }
