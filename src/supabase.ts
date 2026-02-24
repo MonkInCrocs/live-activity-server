@@ -10,18 +10,21 @@ const supabaseKey = process.env.SUPABASE_ANON_KEY!;
 export const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function getLiveActivityTokens(leagueId?: string) {
-    // We fetch all and filter in-memory to avoid UUID cast errors if the column type is UUID.
+    // Join with users table to ONLY fetch tokens for premium users
     const { data, error } = await supabase
         .from('live_activity_tokens')
-        .select('*');
+        .select('*, users!inner(is_premium)')
+        .eq('users.is_premium', true);
 
     if (error) {
         console.error('Error fetching live activity tokens:', error);
         return [];
     }
 
+    const tokens = data as any[];
+
     if (leagueId) {
-        const filtered = (data as any[]).filter(t => {
+        const filtered = tokens.filter(t => {
             // Wildcard: if token's league_id is null/undefined, it matches ANY league
             if (!t.league_id) return true;
             // Otherwise, exact match
@@ -30,7 +33,7 @@ export async function getLiveActivityTokens(leagueId?: string) {
         return filtered as LiveActivityToken[];
     }
 
-    return data as LiveActivityToken[];
+    return tokens as LiveActivityToken[];
 }
 
 export async function updateActivityToken(userId: string, activityToken: string) {
